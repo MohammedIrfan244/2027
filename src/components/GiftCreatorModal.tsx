@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   GIFT_STICKERS,
   MAX_FILE_SIZE_LABEL,
@@ -18,7 +18,7 @@ import {
   WrapStyleId,
 } from "@/types";
 import GiftParcel from "./GiftParcel";
-import { Link2, Paperclip, Sparkles, X } from "lucide-react";
+import { Link2, Mic, Paperclip, Sparkles, Square, Trash2, X } from "lucide-react";
 
 interface GiftCreatorModalProps {
   currentUser: UserProfile;
@@ -56,10 +56,100 @@ export default function GiftCreatorModal({
   const [signatureFont, setSignatureFont] =
     useState<SignatureFontId>("caveat");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<"idle" | "recording" | "ready">("idle");
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [voiceBlob, setVoiceBlob] = useState<Blob | null>(null);
+  const [voicePreviewUrl, setVoicePreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, [voicePreviewUrl]);
+
+  const clearVoiceNote = () => {
+    if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+    setVoicePreviewUrl(null);
+    setVoiceBlob(null);
+    setVoiceSeconds(0);
+    setVoiceStatus("idle");
+  };
+
+  const startVoiceRecording = async () => {
+    setError(null);
+    try {
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setError("Microphone is not supported in this browser.");
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : "";
+
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        const sizeErr = validateFileSize(blob);
+        stream.getTracks().forEach((t) => t.stop());
+        if (sizeErr) {
+          setError(sizeErr);
+          setVoiceStatus("idle");
+          return;
+        }
+        setMediaFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        setVoiceBlob(blob);
+        setVoicePreviewUrl(URL.createObjectURL(blob));
+        setVoiceStatus("ready");
+      };
+
+      recorderRef.current = recorder;
+      recorder.start();
+      setVoiceSeconds(0);
+      setVoiceStatus("recording");
+      timerRef.current = setInterval(() => setVoiceSeconds((s) => s + 1), 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not access microphone.");
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    recorderRef.current?.stop();
+  };
+
+  const formatDuration = (s: number) => {
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  };
 
   const toggleSticker = (s: string) => {
     setStickers((prev) =>
@@ -81,6 +171,7 @@ export default function GiftCreatorModal({
       e.target.value = "";
       return;
     }
+    clearVoiceNote();
     setMediaFile(file);
   };
 
@@ -96,8 +187,8 @@ export default function GiftCreatorModal({
       setError("Give this gift a short name so you recognize it.");
       return;
     }
-    if (!trimmedMsg && !mediaFile && !trimmedLink) {
-      setError("Add a letter, a link, or attach a media file inside the gift!");
+    if (!trimmedMsg && !mediaFile && !voiceBlob && !trimmedLink) {
+      setError("Add a letter, a voice note, a link, or attach a media file!");
       return;
     }
 
@@ -112,7 +203,21 @@ export default function GiftCreatorModal({
       let mediaType: MediaType | null = null;
       let finalMsg = trimmedMsg;
 
-      if (mediaFile) {
+      if (voiceBlob) {
+        const ext = voiceBlob.type.includes("mp4") ? "mp4" : "webm";
+        const uploaded = await uploadMediaFile(
+          voiceBlob,
+          `gift-voice-${Date.now()}.${ext}`,
+          "audio"
+        );
+        mediaUrl = uploaded.url;
+        mediaType = "audio";
+        if (normalizedLink) {
+          finalMsg = finalMsg
+            ? `${finalMsg}\n\n${normalizedLink}`
+            : normalizedLink;
+        }
+      } else if (mediaFile) {
         const uploaded = await uploadMediaFile(mediaFile);
         mediaUrl = uploaded.url;
         mediaType = uploaded.mediaType;
@@ -305,15 +410,45 @@ export default function GiftCreatorModal({
                 onChange={handleFileChange}
                 className="hidden"
               />
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={voiceStatus === "recording"}
                   className="tactile-btn-sm flex items-center gap-1.5 bg-[#E6D5B8] px-3 py-1.5 font-mono text-xs font-bold text-[#1C1917]"
                 >
                   <Paperclip className="h-3.5 w-3.5" />
-                  {mediaFile ? "Change File" : "Attach Photo / Video / Audio"}
+                  {mediaFile ? "Change File" : "Attach File"}
                 </button>
+
+                {voiceStatus === "idle" && (
+                  <button
+                    type="button"
+                    onClick={startVoiceRecording}
+                    className="tactile-btn-sm flex items-center gap-1.5 bg-[#EAB308] px-3 py-1.5 font-mono text-xs font-bold text-[#1C1917]"
+                  >
+                    <Mic className="h-3.5 w-3.5" />
+                    Record Voice Note
+                  </button>
+                )}
+
+                {voiceStatus === "recording" && (
+                  <div className="flex items-center gap-2 border-2 border-[#1C1917] bg-[#C83E37] px-2.5 py-1 text-[#F5EFE6]">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#EAB308]" />
+                    <span className="font-mono text-xs font-bold tabular-nums">
+                      {formatDuration(voiceSeconds)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={stopVoiceRecording}
+                      className="tactile-btn-sm flex items-center gap-1 bg-[#F5EFE6] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1C1917]"
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                      Stop
+                    </button>
+                  </div>
+                )}
+
                 {mediaFile && (
                   <button
                     type="button"
@@ -327,6 +462,21 @@ export default function GiftCreatorModal({
                   </button>
                 )}
               </div>
+
+              {voiceStatus === "ready" && voicePreviewUrl && (
+                <div className="mt-2 flex items-center gap-2 border-2 border-[#1C1917] bg-[#E6D5B8] p-2">
+                  <audio controls src={voicePreviewUrl} className="h-8 flex-1" />
+                  <button
+                    type="button"
+                    onClick={clearVoiceNote}
+                    className="tactile-btn-sm flex h-8 w-8 shrink-0 items-center justify-center bg-[#F5EFE6] text-[#C83E37]"
+                    title="Delete voice note"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
               {mediaFile && (
                 <p className="mt-1 truncate font-mono text-[11px] text-[#2D5A27]">
                   ✓ {mediaFile.name} (
