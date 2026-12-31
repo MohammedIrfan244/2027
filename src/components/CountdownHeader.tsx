@@ -108,25 +108,30 @@ export default function CountdownHeader({
 
       {/* Countdown Stage Card */}
       {countdown.isMidnight ? (
-        <div className="cardstock relative overflow-hidden bg-[#EAB308] p-5 text-center sm:p-6">
-          <div className="inline-flex items-center gap-2 border-2 border-[#1C1917] bg-[#C83E37] px-3 py-1 font-mono text-xs font-bold uppercase tracking-widest text-[#F5EFE6]">
-            <Sparkles className="h-4 w-4" />
-            Midnight Arrived
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-[#1C1917] sm:text-5xl">
-            Happy New Year 2027!
+        <div
+          className="relative overflow-hidden border-[3px] border-[#1C1917] px-5 py-7 text-center shadow-[5px_5px_0px_#000] sm:py-9"
+          style={{
+            background:
+              "radial-gradient(1px 1px at 12% 28%,#fff,transparent 100%),radial-gradient(1px 1px at 82% 18%,#fff,transparent 100%),radial-gradient(1.5px 1.5px at 68% 70%,#F3D48A,transparent 100%),radial-gradient(1px 1px at 28% 78%,#fff,transparent 100%),radial-gradient(ellipse at 50% 120%,#2A2350,#070B1D 60%,#02030A)",
+          }}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-2 border border-[#E2B455]/40" />
+          <h2 className="font-display text-sm font-medium uppercase tracking-[.4em] text-[#FFF8EC] sm:text-lg">
+            Happy New Year
           </h2>
-          <p className="mt-1 font-sans text-sm font-semibold text-[#1C1917]/85">
+          <p className="bg-gradient-to-b from-[#FFF4CF] via-[#E2B455] to-[#9C6B1E] bg-clip-text font-display text-6xl font-black leading-none text-transparent sm:text-7xl">
+            2027
+          </p>
+          <p className="mt-2 font-sans text-xs text-[#FFF8EC]/75 sm:text-sm">
             Raise a glass, send your wishes, and unwrap your midnight parcels.
           </p>
           <button
             type="button"
             onClick={() => setDismissedShow(false)}
-            className="tactile-btn-sm mt-3 inline-flex items-center gap-1.5 bg-[#1C1917] px-4 py-2 font-display text-xs font-bold text-[#EAB308]"
+            className="relative mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#E2B455]/60 bg-white/5 px-5 py-2 font-sans text-[11px] font-semibold uppercase tracking-[.2em] text-[#F3D48A] hover:bg-[#E2B455]/15"
           >
-            <Sparkles className="h-4 w-4" />
-            Replay fireworks
+            <Sparkles className="h-3.5 w-3.5" />
+            Watch the sky again
           </button>
         </div>
       ) : (
