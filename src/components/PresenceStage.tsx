@@ -141,7 +141,7 @@ export default function PresenceStage({
 
       {otherCount === 0 && onlineUsers.length > 0 && (
         <p className="mt-3 border-t-2 border-dashed border-[#1C1917]/20 pt-2.5 text-center font-mono text-xs text-[#1C1917]/70">
-          Open this link in another tab or share with friends to see more guests!
+          Share this link with your friends to see more guests!
         </p>
       )}
 
