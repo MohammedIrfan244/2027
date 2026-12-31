@@ -28,11 +28,13 @@ import GiftCreatorModal from "./GiftCreatorModal";
 import GiftUnwrapModal from "./GiftUnwrapModal";
 import DevTestBar from "./DevTestBar";
 import WoodenDoorScreen from "./WoodenDoorScreen";
+import KeepsakeCardModal from "./KeepsakeCardModal";
 import {
   MusicMuteButton,
   SystemMusicPlayer,
 } from "./MusicController";
 import {
+  Camera,
   Gift,
   MessageCircle,
   Sparkles,
@@ -85,6 +87,8 @@ export default function NyeApp() {
   const [creatorDirectTarget, setCreatorDirectTarget] =
     useState<PresenceUser | null>(null);
   const [unwrapGift, setUnwrapGift] = useState<GiftItem | null>(null);
+  const [keepsakePromptVisible, setKeepsakePromptVisible] = useState(false);
+  const [keepsakeModalOpen, setKeepsakeModalOpen] = useState(false);
 
   const channelRef = useRef<ReturnType<
     ReturnType<typeof getSupabaseClient>["channel"]
@@ -138,6 +142,18 @@ export default function NyeApp() {
     () => computeCountdown(effectiveNowMs, targetMidnightMs),
     [effectiveNowMs, targetMidnightMs]
   );
+
+  // 3 seconds after midnight hits, prompt everyone to screenshot / download 2027 PEOPLE card
+  useEffect(() => {
+    if (!countdown.isMidnight) {
+      setKeepsakePromptVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setKeepsakePromptVisible(true);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [countdown.isMidnight]);
 
   // Track which DM room is currently open & clear unread for it
   useEffect(() => {
@@ -956,6 +972,67 @@ export default function NyeApp() {
           gift={unwrapGift}
           onClose={() => setUnwrapGift(null)}
           onMarkOpened={handleMarkGiftOpened}
+        />
+      )}
+
+      {/* Last 10 Seconds Full-White Screen Countdown */}
+      {currentUser &&
+        entered &&
+        !countdown.isMidnight &&
+        countdown.totalMs > 0 &&
+        countdown.totalMs <= 10000 && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white text-[#1C1917] select-none">
+            <span className="mb-3 font-mono text-xs font-bold uppercase tracking-[0.25em] text-[#C83E37]">
+              Midnight Countdown
+            </span>
+            <span className="font-display text-[9rem] font-black leading-none tabular-nums sm:text-[14rem]">
+              {Math.ceil(countdown.totalMs / 1000)}
+            </span>
+          </div>
+        )}
+
+      {/* 3-Second Post-Midnight Keepsake / Screenshot Prompt */}
+      {currentUser && keepsakePromptVisible && !keepsakeModalOpen && (
+        <div className="fixed bottom-20 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 md:bottom-6">
+          <div className="cardstock relative bg-[#F5EFE6] p-4">
+            <button
+              type="button"
+              onClick={() => setKeepsakePromptVisible(false)}
+              className="absolute right-2.5 top-2.5 p-1 text-[#1C1917]/70 hover:text-[#1C1917]"
+              aria-label="Dismiss keepsake prompt"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 pr-6">
+              <span className="border-2 border-[#1C1917] bg-[#C83E37] px-2 py-0.5 font-display text-xs font-black text-[#F5EFE6]">
+                2027 PEOPLE
+              </span>
+              <span className="font-display text-sm font-black text-[#1C1917]">
+                Capture the Moment!
+              </span>
+            </div>
+            <p className="mt-1 font-sans text-xs font-semibold text-[#1C1917]/80">
+              Grab a screenshot or download your 2027 PEOPLE card with all your
+              received gifts.
+            </p>
+            <button
+              type="button"
+              onClick={() => setKeepsakeModalOpen(true)}
+              className="tactile-btn-sm mt-3 inline-flex items-center gap-1.5 bg-[#EAB308] px-3.5 py-2 font-display text-xs font-black text-[#1C1917]"
+            >
+              <Camera className="h-4 w-4" />
+              Open &amp; Download 2027 Card
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Keepsake Card Modal (Screenshot & PNG Download) */}
+      {currentUser && keepsakeModalOpen && (
+        <KeepsakeCardModal
+          currentUser={currentUser}
+          receivedGifts={receivedGifts}
+          onClose={() => setKeepsakeModalOpen(false)}
         />
       )}
 

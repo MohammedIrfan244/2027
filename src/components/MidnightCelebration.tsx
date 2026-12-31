@@ -101,7 +101,6 @@ export default function MidnightCelebration({
     /* ---------- Sound ---------- */
     let audio: AudioContext | null = null;
     let noise: AudioBuffer | null = null;
-    let chimed = false;
     let lastBoom = 0;
     try {
       const Ctx =
@@ -115,24 +114,6 @@ export default function MidnightCelebration({
     } catch {
       // No audio support: the visuals still run
     }
-
-    const chime = () => {
-      if (!audio || chimed || mutedRef.current || audio.state !== "running") return;
-      chimed = true;
-      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-        const t = audio!.currentTime + i * 0.12;
-        const osc = audio!.createOscillator();
-        const gain = audio!.createGain();
-        osc.type = "triangle";
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
-        osc.connect(gain).connect(audio!.destination);
-        osc.start(t);
-        osc.stop(t + 0.7);
-      });
-    };
 
     const boom = () => {
       if (!audio || !noise || mutedRef.current || audio.state !== "running") return;
@@ -155,7 +136,7 @@ export default function MidnightCelebration({
 
     // Browsers may block sound until the first tap or key press
     const unlock = () => {
-      audio?.resume().then(chime).catch(() => {});
+      audio?.resume().catch(() => {});
     };
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
