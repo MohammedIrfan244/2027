@@ -1,9 +1,22 @@
 "use client";
 
-import React from "react";
-import { GiftItem, GiftPanelTab, PresenceUser } from "@/types";
+import React, { useState } from "react";
+import { GiftBoxItem, GiftItem, GiftPanelTab, PresenceUser } from "@/types";
 import GiftParcel from "./GiftParcel";
-import { Gift, Inbox, Lock, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
+  Gift,
+  Inbox,
+  Lock,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 
 interface GiftPanelProps {
   activeTab: GiftPanelTab;
@@ -11,11 +24,14 @@ interface GiftPanelProps {
   isGiftingUnlocked: boolean;
   stashedGifts: GiftItem[];
   receivedGifts: GiftItem[];
+  giftBoxes: GiftBoxItem[];
   sendTarget: PresenceUser | null;
   onClearSendTarget: () => void;
   onOpenCreator: (directTarget?: PresenceUser | null) => void;
+  onOpenBoxCreator: () => void;
   onSendStashedGift: (gift: GiftItem, target: PresenceUser) => Promise<void>;
   onDeleteStashedGift: (giftId: string) => Promise<void>;
+  onDeleteGiftBox: (boxId: string) => Promise<void>;
   onSelectReceivedGift: (gift: GiftItem) => void;
   onClose?: () => void;
 }
@@ -26,15 +42,30 @@ export default function GiftPanel({
   isGiftingUnlocked,
   stashedGifts,
   receivedGifts,
+  giftBoxes,
   sendTarget,
   onClearSendTarget,
   onOpenCreator,
+  onOpenBoxCreator,
   onSendStashedGift,
   onDeleteStashedGift,
+  onDeleteGiftBox,
   onSelectReceivedGift,
   onClose,
 }: GiftPanelProps) {
+  const [copiedBoxId, setCopiedBoxId] = useState<string | null>(null);
   const unopenedCount = receivedGifts.filter((g) => g.status === "sent").length;
+
+  const handleCopyBoxLink = async (boxId: string) => {
+    const url = `${window.location.origin}/box/${boxId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedBoxId(boxId);
+      setTimeout(() => setCopiedBoxId(null), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
 
   return (
     <section className="cardstock flex flex-col overflow-hidden">
@@ -73,36 +104,49 @@ export default function GiftPanel({
 
       {/* Tabs */}
       {!sendTarget && (
-        <div className="grid grid-cols-2 border-b-[3px] border-[#1C1917] bg-[#E6D5B8]">
+        <div className="grid grid-cols-3 border-b-[3px] border-[#1C1917] bg-[#E6D5B8]">
           <button
             type="button"
             onClick={() => onChangeTab("stash")}
-            className={`flex items-center justify-center gap-1.5 border-r-[3px] border-[#1C1917] px-3 py-2.5 font-display text-sm font-black ${
+            className={`flex items-center justify-center gap-1 border-r-[3px] border-[#1C1917] px-2 py-2.5 font-display text-xs font-black sm:text-sm ${
               activeTab === "stash"
                 ? "bg-[#F5EFE6] text-[#1C1917]"
                 : "bg-[#E6D5B8] text-[#1C1917]/70"
             }`}
           >
-            <Gift className="h-4 w-4 text-[#C83E37]" />
-            My Stash ({stashedGifts.length})
+            <Gift className="h-4 w-4 shrink-0 text-[#C83E37]" />
+            <span>Stash ({stashedGifts.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => onChangeTab("received")}
-            className={`flex items-center justify-center gap-1.5 px-3 py-2.5 font-display text-sm font-black ${
+            className={`flex items-center justify-center gap-1 border-r-[3px] border-[#1C1917] px-2 py-2.5 font-display text-xs font-black sm:text-sm ${
               activeTab === "received"
                 ? "bg-[#F5EFE6] text-[#1C1917]"
                 : "bg-[#E6D5B8] text-[#1C1917]/70"
             }`}
           >
-            <Inbox className="h-4 w-4 text-[#2D5A27]" />
-            Received
+            <Inbox className="h-4 w-4 shrink-0 text-[#2D5A27]" />
+            <span>Inbox</span>
             {unopenedCount > 0 && (
               <span className="border border-[#1C1917] bg-[#C83E37] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#F5EFE6]">
                 {unopenedCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeTab("boxes")}
+            className={`flex items-center justify-center gap-1 px-2 py-2.5 font-display text-xs font-black sm:text-sm ${
+              activeTab === "boxes"
+                ? "bg-[#F5EFE6] text-[#1C1917]"
+                : "bg-[#E6D5B8] text-[#1C1917]/70"
+            }`}
+          >
+            <BookOpen className="h-4 w-4 shrink-0 text-[#1C1917]" />
+            <span>Boxes ({giftBoxes.length})</span>
           </button>
         </div>
       )}
@@ -209,6 +253,93 @@ export default function GiftPanel({
                         Send to {sendTarget.name}
                       </button>
                     )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : activeTab === "boxes" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-xs text-[#1C1917]/75">
+                Bundle gift wraps, photos, videos &amp; voice notes into a
+                shareable flipbook link!
+              </p>
+              <button
+                type="button"
+                onClick={onOpenBoxCreator}
+                className="tactile-btn-sm flex items-center gap-1.5 bg-[#2D5A27] px-3 py-1.5 font-display text-xs font-bold text-[#F5EFE6]"
+              >
+                <Plus className="h-4 w-4" />
+                Create Gift Box
+              </button>
+            </div>
+
+            {giftBoxes.length === 0 ? (
+              <div className="border-2 border-dashed border-[#1C1917]/30 bg-[#E6D5B8]/50 p-6 text-center">
+                <p className="font-display text-base font-bold text-[#1C1917]">
+                  No Gift Boxes yet
+                </p>
+                <p className="mt-1 font-mono text-xs text-[#1C1917]/70">
+                  Create a Gift Box to get a shareable book link for anyone.
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {giftBoxes.map((box) => (
+                  <div
+                    key={box.id}
+                    className="border-[3px] border-[#1C1917] bg-[#E6D5B8] p-3 shadow-[4px_4px_0px_#1C1917]"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-display text-sm font-black text-[#1C1917]">
+                          {box.title}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-[#1C1917]/70">
+                          For {box.recipient_name} •{" "}
+                          {Array.isArray(box.pages) ? box.pages.length : 0}{" "}
+                          pages
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteGiftBox(box.id)}
+                        className="border border-[#1C1917] bg-[#F5EFE6] p-1 text-[#C83E37] hover:bg-[#C83E37] hover:text-[#F5EFE6]"
+                        title="Delete Gift Box"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyBoxLink(box.id)}
+                        className="tactile-btn-sm flex flex-1 items-center justify-center gap-1 bg-[#EAB308] px-2.5 py-1.5 font-mono text-xs font-bold text-[#1C1917]"
+                      >
+                        {copiedBoxId === box.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-[#2D5A27]" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy Link
+                          </>
+                        )}
+                      </button>
+                      <a
+                        href={`/box/${box.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tactile-btn-sm flex items-center gap-1 bg-[#F5EFE6] px-2.5 py-1.5 font-mono text-xs font-bold text-[#1C1917]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open
+                      </a>
+                    </div>
                   </div>
                 ))}
               </div>

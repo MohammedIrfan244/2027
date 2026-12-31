@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ChatMessage,
   DesktopSidebarTab,
+  GiftBoxItem,
+  GiftBoxPage,
   GiftItem,
   GiftPanelTab,
   MediaType,
@@ -25,6 +27,7 @@ import WishOverlay from "./WishOverlay";
 import ChatPanel, { DmThreadSummary } from "./ChatPanel";
 import GiftPanel from "./GiftPanel";
 import GiftCreatorModal from "./GiftCreatorModal";
+import GiftBoxCreatorModal from "./GiftBoxCreatorModal";
 import GiftUnwrapModal from "./GiftUnwrapModal";
 import DevTestBar from "./DevTestBar";
 import WoodenDoorScreen from "./WoodenDoorScreen";
@@ -80,10 +83,12 @@ export default function NyeApp() {
   // Gifts
   const [stashedGifts, setStashedGifts] = useState<GiftItem[]>([]);
   const [receivedGifts, setReceivedGifts] = useState<GiftItem[]>([]);
+  const [giftBoxes, setGiftBoxes] = useState<GiftBoxItem[]>([]);
   const [giftModalOpen, setGiftModalOpen] = useState(false);
   const [giftPanelTab, setGiftPanelTab] = useState<GiftPanelTab>("stash");
   const [sendTarget, setSendTarget] = useState<PresenceUser | null>(null);
   const [creatorOpen, setCreatorOpen] = useState(false);
+  const [boxCreatorOpen, setBoxCreatorOpen] = useState(false);
   const [creatorDirectTarget, setCreatorDirectTarget] =
     useState<PresenceUser | null>(null);
   const [unwrapGift, setUnwrapGift] = useState<GiftItem | null>(null);
@@ -228,6 +233,16 @@ export default function NyeApp() {
 
         if (!cancelled && recvData) {
           setReceivedGifts(recvData as GiftItem[]);
+        }
+
+        const { data: boxData } = await supabase
+          .from("gift_boxes")
+          .select("*")
+          .eq("creator_id", currentUser.userId)
+          .order("created_at", { ascending: false });
+
+        if (!cancelled && boxData) {
+          setGiftBoxes(boxData as GiftBoxItem[]);
         }
       } finally {
         if (!cancelled) setLoadingMessages(false);
@@ -565,19 +580,81 @@ export default function NyeApp() {
     setStashedGifts((prev) => prev.filter((g) => g.id !== giftId));
   };
 
+  const handleCreateGiftBox = async (payload: {
+    recipient_name: string;
+    title: string;
+    wrap_style: WrapStyleId;
+    ribbon_style: RibbonStyleId;
+    stamps: string[];
+    signature: string;
+    signature_font: SignatureFontId;
+    pages: GiftBoxPage[];
+  }) => {
+    if (!currentUser || !supabaseReady) {
+      throw new Error("Supabase is not configured.");
+    }
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from("gift_boxes")
+      .insert({
+        creator_id: currentUser.userId,
+        creator_name: currentUser.name,
+        recipient_name: payload.recipient_name,
+        title: payload.title,
+        wrap_style: payload.wrap_style,
+        ribbon_style: payload.ribbon_style,
+        stamps: payload.stamps,
+        signature: payload.signature,
+        signature_font: payload.signature_font,
+        pages: payload.pages,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    if (data) {
+      setGiftBoxes((prev) => [data as GiftBoxItem, ...prev]);
+      const shareUrl = `${window.location.origin}/box/${data.id}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        pushToast(`📦 Gift Box created & link copied!`);
+      } catch {
+        pushToast(`📦 Gift Box "${payload.title}" created!`);
+      }
+    }
+  };
+
+  const handleDeleteGiftBox = async (boxId: string) => {
+    if (!supabaseReady) return;
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from("gift_boxes")
+      .delete()
+      .eq("id", boxId);
+    if (error) {
+      pushToast(`Could not delete Gift Box: ${error.message}`);
+      return;
+    }
+    setGiftBoxes((prev) => prev.filter((b) => b.id !== boxId));
+  };
+
   const handleClearAllDatabase = async () => {
     if (!supabaseReady) return;
     const supabase = getSupabaseClient();
     const zeroUuid = "00000000-0000-0000-0000-000000000000";
 
-    const [{ error: msgErr }, { error: giftErr }] = await Promise.all([
-      supabase.from("messages").delete().neq("id", zeroUuid),
-      supabase.from("gifts").delete().neq("id", zeroUuid),
-    ]);
+    const [{ error: msgErr }, { error: giftErr }, { error: boxErr }] =
+      await Promise.all([
+        supabase.from("messages").delete().neq("id", zeroUuid),
+        supabase.from("gifts").delete().neq("id", zeroUuid),
+        supabase.from("gift_boxes").delete().neq("id", zeroUuid),
+      ]);
 
-    if (msgErr || giftErr) {
+    if (msgErr || giftErr || boxErr) {
       pushToast(
-        `Clear error: ${msgErr?.message || giftErr?.message || "Unknown"}`
+        `Clear error: ${
+          msgErr?.message || giftErr?.message || boxErr?.message || "Unknown"
+        }`
       );
       return;
     }
@@ -585,8 +662,9 @@ export default function NyeApp() {
     setMessages([]);
     setStashedGifts([]);
     setReceivedGifts([]);
+    setGiftBoxes([]);
     setUnreadByRoom({});
-    pushToast("🧹 Cleared all messages and gifts! Ready for production.");
+    pushToast("🧹 Cleared all messages, gifts & boxes! Ready for production.");
   };
 
   const handleMarkGiftOpened = async (giftId: string) => {
@@ -857,14 +935,17 @@ export default function NyeApp() {
               isGiftingUnlocked={countdown.isGiftingUnlocked}
               stashedGifts={stashedGifts}
               receivedGifts={receivedGifts}
+              giftBoxes={giftBoxes}
               sendTarget={sendTarget}
               onClearSendTarget={() => setSendTarget(null)}
               onOpenCreator={(direct) => {
                 setCreatorDirectTarget(direct ?? null);
                 setCreatorOpen(true);
               }}
+              onOpenBoxCreator={() => setBoxCreatorOpen(true)}
               onSendStashedGift={handleSendStashedGift}
               onDeleteStashedGift={handleDeleteStashedGift}
+              onDeleteGiftBox={handleDeleteGiftBox}
               onSelectReceivedGift={(g) => setUnwrapGift(g)}
             />
           )}
@@ -935,14 +1016,17 @@ export default function NyeApp() {
               isGiftingUnlocked={countdown.isGiftingUnlocked}
               stashedGifts={stashedGifts}
               receivedGifts={receivedGifts}
+              giftBoxes={giftBoxes}
               sendTarget={sendTarget}
               onClearSendTarget={() => setSendTarget(null)}
               onOpenCreator={(direct) => {
                 setCreatorDirectTarget(direct ?? null);
                 setCreatorOpen(true);
               }}
+              onOpenBoxCreator={() => setBoxCreatorOpen(true)}
               onSendStashedGift={handleSendStashedGift}
               onDeleteStashedGift={handleDeleteStashedGift}
+              onDeleteGiftBox={handleDeleteGiftBox}
               onSelectReceivedGift={(g) => setUnwrapGift(g)}
               onClose={() => {
                 setGiftModalOpen(false);
@@ -963,6 +1047,16 @@ export default function NyeApp() {
             setCreatorDirectTarget(null);
           }}
           onSaveGift={handleSaveGift}
+        />
+      )}
+
+      {/* Gift Box Creator Modal */}
+      {boxCreatorOpen && currentUser && (
+        <GiftBoxCreatorModal
+          currentUser={currentUser}
+          stashedGifts={stashedGifts}
+          onClose={() => setBoxCreatorOpen(false)}
+          onCreateBox={handleCreateGiftBox}
         />
       )}
 

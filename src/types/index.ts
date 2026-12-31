@@ -68,4 +68,34 @@ export interface GiftItem {
 
 export type MobileTab = "stage" | "global" | "dms" | "gifts";
 export type DesktopSidebarTab = "global" | "dms";
-export type GiftPanelTab = "stash" | "received";
+export type GiftPanelTab = "stash" | "received" | "boxes";
+
+export interface GiftBoxPage {
+  id: string;
+  kind: "gift_wrap" | "note" | "media" | "link";
+  title?: string;
+  message_text?: string | null;
+  media_url?: string | null;
+  media_type?: MediaType | string | null;
+  link_url?: string | null;
+  wrap_style?: string;
+  ribbon_style?: string;
+  stickers?: string[];
+  signature?: string;
+  signature_font?: string;
+}
+
+export interface GiftBoxItem {
+  id: string;
+  creator_id: string;
+  creator_name: string;
+  recipient_name: string;
+  title: string;
+  wrap_style: string;
+  ribbon_style: string;
+  stamps: string[];
+  signature: string;
+  signature_font: string;
+  pages: GiftBoxPage[];
+  created_at: string;
+}

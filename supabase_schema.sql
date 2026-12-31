@@ -46,17 +46,38 @@ create index if not exists gifts_sender_status_idx
 create index if not exists gifts_recipient_status_idx
   on public.gifts (recipient_id, status);
 
--- 3. Enable Realtime Publication on messages & gifts
+-- 3. Gift Boxes Table (Shareable Book Portals)
+create table if not exists public.gift_boxes (
+  id uuid primary key default gen_random_uuid(),
+  creator_id text not null,
+  creator_name text not null,
+  recipient_name text not null,
+  title text not null,
+  wrap_style text not null default 'kraft',
+  ribbon_style text not null default 'crimson',
+  stamps jsonb not null default '[]'::jsonb,
+  signature text not null,
+  signature_font text not null default 'caveat',
+  pages jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists gift_boxes_creator_idx
+  on public.gift_boxes (creator_id, created_at desc);
+
+-- 4. Enable Realtime Publication on messages & gifts
 alter publication supabase_realtime add table public.messages;
 alter publication supabase_realtime add table public.gifts;
 
--- 4. Disable RLS & grant table permissions for Zero-Auth instant access
+-- 5. Disable RLS & grant table permissions for Zero-Auth instant access
 alter table public.messages disable row level security;
 alter table public.gifts disable row level security;
+alter table public.gift_boxes disable row level security;
 
 grant usage on schema public to anon, authenticated;
 grant all on table public.messages to anon, authenticated;
 grant all on table public.gifts to anon, authenticated;
+grant all on table public.gift_boxes to anon, authenticated;
 
 -- 5. Create 'media' Storage Bucket (public, 15 MB limit) & permissive policies
 insert into storage.buckets (id, name, public, file_size_limit)
